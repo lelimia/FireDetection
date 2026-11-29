@@ -34,7 +34,8 @@ def make_handler(detector):
             files = {"/": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                      "/style.css": ("style.css", "text/css; charset=utf-8"),
-                     "/browser-detector.js": ("browser-detector.js", "text/javascript; charset=utf-8")}
+                     "/browser-detector.js": ("browser-detector.js", "text/javascript; charset=utf-8"),
+                     "/session-history.js": ("session-history.js", "text/javascript; charset=utf-8")}
             if self.path not in files:
                 self.respond(404, b"Not found", "text/plain")
                 return

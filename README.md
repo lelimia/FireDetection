@@ -4,7 +4,7 @@ Detect **smoke** and **fire** with bounding boxes on an image, a video, or a liv
 
 ## Public deployment
 
-The `vercel_app` directory contains the public website and a Python function that runs the ONNX model. In Vercel, set the project root directory to `vercel_app`, then deploy. Images and video frames are sent to the function for detection. Live camera frames are processed in the browser using WebGPU when available and WebAssembly otherwise. A browser requests permission before accessing the camera. The detection rate depends on the device and browser.
+The `vercel_app` directory contains the public website and a Python function that runs the ONNX model. In Vercel, set the project root directory to `vercel_app`, then deploy. Images and video frames are sent to the function for detection. Live camera frames are processed in the browser using WebGPU when available and WebAssembly otherwise. A browser requests permission before accessing the camera. The detection rate depends on the device and browser. History retains confirmed fire and smoke throughout each session and saves a downloadable snapshot in browser storage when a detection is confirmed. Clearing browser storage removes this history.
 
 ## Web application
 

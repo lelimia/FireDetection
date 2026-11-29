@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
 const file = $('file');
 let mode = 'image', stream = null, url = null, running = false, generation = 0, history = [], image = null;
-let lastResult = null, lastRecorded = false;
+let lastResult = null, activeSession = null, savedSummary = null;
 let previewFrame = null, scanSamples = [], lastResultAt = 0, cameraDetector = null;
 const historyKey = 'forest-watch-history-v1';
 function readHistory() {
@@ -12,25 +12,43 @@ function readHistory() {
 function renderHistory() {
   const body = $('history-body'); body.replaceChildren();
   const records = readHistory();
-  if (!records.length) { const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan = 4; cell.className = 'empty-history'; cell.textContent = 'No detections yet.'; return; }
+  if (!records.length) { const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan = 5; cell.className = 'empty-history'; cell.textContent = 'No detections yet.'; return; }
   for (const record of records.slice(0, 20)) {
     const row = body.insertRow();
     row.insertCell().textContent = record.source;
     const badge = document.createElement('span'); badge.className = `badge${record.result === 'No detection' ? ' clear' : ''}`; badge.textContent = record.result; row.insertCell().append(badge);
     row.insertCell().textContent = record.confidence === null ? '—' : `${Math.round(record.confidence * 100)}%`;
     row.insertCell().textContent = new Date(record.time).toLocaleString();
+    const snapshotCell = row.insertCell();
+    if (typeof record.snapshot === 'string' && record.snapshot.startsWith('data:image/jpeg;base64,')) {
+      const link = document.createElement('a'); link.href = record.snapshot;
+      link.download = `forest-watch-${record.id}.jpg`; link.textContent = 'Download';
+      link.className = 'snapshot-link'; snapshotCell.append(link);
+    } else snapshotCell.textContent = '—';
   }
 }
 function recordResult() {
-  if (!lastResult || lastRecorded) return;
-  const items = lastResult.detections;
-  const labels = [...new Set(items.map(item => item.label))];
-  const records = readHistory();
-  records.unshift({source: mode === 'camera' ? 'Live Camera' : mode === 'video' ? 'Video' : 'Image', result: labels.length ? labels.map(label => label[0].toUpperCase() + label.slice(1)).join(' + ') + ' detected' : 'No detection', confidence: items.length ? Math.max(...items.map(item => item.confidence)) : null, time: Date.now()});
-  try { localStorage.setItem(historyKey, JSON.stringify(records.slice(0, 20))); } catch {}
-  lastRecorded = true; renderHistory();
+  if (!activeSession) return;
+  const record = DetectionHistory.toRecord(activeSession);
+  if (!record) return;
+  if (activeSession.snapshot) record.snapshot = activeSession.snapshot;
+  const summary = JSON.stringify([record.result, record.confidence, !!record.snapshot]);
+  if (summary === savedSummary) return;
+  const records = readHistory().filter(item => item.id !== record.id);
+  records.unshift(record);
+  try {
+    localStorage.setItem(historyKey, JSON.stringify(records.slice(0, 20)));
+    savedSummary = summary;
+  } catch {
+    if (record.snapshot) {
+      delete record.snapshot;
+      try { localStorage.setItem(historyKey, JSON.stringify(records.slice(0, 20))); savedSummary = summary; }
+      catch { $('result-note').textContent = 'Unable to save history in this browser.'; return; }
+    } else { $('result-note').textContent = 'Unable to save history in this browser.'; return; }
+  }
+  renderHistory();
 }
-$('clear-history').onclick = () => { try { localStorage.removeItem(historyKey); } catch {} renderHistory(); };
+$('clear-history').onclick = () => { try { localStorage.removeItem(historyKey); savedSummary = null; } catch {} renderHistory(); };
 renderHistory();
 function status(message) { $('status').textContent = message; }
 function reset() {
@@ -38,7 +56,7 @@ function reset() {
   if (previewFrame !== null) cancelAnimationFrame(previewFrame);
   previewFrame = null; scanSamples = []; $('fps').textContent = '—';
   if (stream) stream.getTracks().forEach(track => track.stop());
-  lastResult = null; lastRecorded = false; stream = null; if (url) URL.revokeObjectURL(url); url = null;
+  lastResult = null; activeSession = null; savedSummary = null; stream = null; if (url) URL.revokeObjectURL(url); url = null;
   video.removeAttribute('src'); video.srcObject = null; image = null; history = [];
   file.value = ''; $('empty').style.display = ''; canvas.style.display = 'none';
   $('start').disabled = true; $('stop').disabled = true; $('download').disabled = true;
@@ -124,7 +142,21 @@ async function analyze(token) {
     if (!response.ok) throw new Error(result.error);
   }
   if (token !== generation) return;
-  lastResult = result; lastResultAt = performance.now(); lastRecorded = false;
+  lastResult = result; lastResultAt = performance.now();
+  DetectionHistory.updateSession(activeSession, result.detections, mode === 'image');
+  if (!activeSession.snapshot && Object.keys(activeSession.confirmed).length) {
+    try {
+      const snapshot = document.createElement('canvas');
+      const factor = Math.min(1, 480 / canvas.width);
+      snapshot.width = Math.round(canvas.width * factor); snapshot.height = Math.round(canvas.height * factor);
+      const snapshotContext = snapshot.getContext('2d');
+      snapshotContext.scale(factor, factor);
+      snapshotContext.drawImage(mode === 'camera' ? video : canvas, 0, 0, canvas.width, canvas.height);
+      drawBoxes(snapshotContext, result.detections, canvas.width);
+      activeSession.snapshot = snapshot.toDataURL('image/jpeg', .65);
+    } catch { /* Continue recording the detection summary if a snapshot cannot be captured. */ }
+  }
+  recordResult();
   $('count').textContent = result.detections.length;
   $('confidence').textContent = result.detections.length ? `${Math.round(Math.max(...result.detections.map(item => item.confidence)) * 100)}%` : '—';
   const finished = performance.now();
@@ -149,7 +181,11 @@ async function analyze(token) {
   $('download').disabled = false;
 }
 $('start').onclick = async () => {
-  const token = ++generation; running = true; $('start').disabled = true; $('stop').disabled = false; status('Analyzing');
+  recordResult();
+  const token = ++generation;
+  activeSession = DetectionHistory.createSession(mode === 'camera' ? 'Live Camera' : mode === 'video' ? 'Video' : 'Image', globalThis.crypto.randomUUID(), Date.now());
+  savedSummary = null; history = [];
+  running = true; $('start').disabled = true; $('stop').disabled = false; status('Analyzing');
   try {
     if (mode === 'camera') {
       status('Loading detection model…');
