@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forest-fire-detection"
+version = "0.1.0"
+description = "Train and run a fire and smoke object detector"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "numpy>=1.24,<3",
+    "opencv-python==4.12.0.88",
+    "PyYAML>=6,<7",
+    "ultralytics==8.4.55",
+    "onnxruntime>=1.20,<2",
+]
+
+[project.optional-dependencies]
+train = ["onnx>=1.17,<2"]
+benchmark = ["pyarrow>=20,<27"]
+test = ["pytest>=8,<10", "pytest-cov>=6,<8", "ruff>=0.11,<1", "nbformat>=5,<6", "Pillow>=10", "pyarrow>=20,<27"]
+
+[project.scripts]
+forest-fire = "forest_fire.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["forest_fire*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: integration with a real model, file, or command"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
