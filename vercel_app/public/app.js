@@ -3,6 +3,8 @@ const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
 const file = $('file');
 let mode = 'image', stream = null, url = null, running = false, generation = 0, history = [], image = null;
 let lastResult = null, lastRecorded = false;
+let previewFrame = null, scanSamples = [], lastResultAt = 0;
+const capture = document.createElement('canvas'), captureContext = capture.getContext('2d');
 const historyKey = 'forest-watch-history-v1';
 function readHistory() {
   try { const items = JSON.parse(localStorage.getItem(historyKey) || '[]'); return Array.isArray(items) ? items : []; }
@@ -34,6 +36,8 @@ renderHistory();
 function status(message) { $('status').textContent = message; }
 function reset() {
   recordResult(); generation++; running = false; video.pause();
+  if (previewFrame !== null) cancelAnimationFrame(previewFrame);
+  previewFrame = null; scanSamples = []; $('fps').textContent = '—';
   if (stream) stream.getTracks().forEach(track => track.stop());
   lastResult = null; lastRecorded = false; stream = null; if (url) URL.revokeObjectURL(url); url = null;
   video.removeAttribute('src'); video.srcObject = null; image = null; history = [];
@@ -57,9 +61,9 @@ document.querySelectorAll('[data-nav]').forEach(button => button.addEventListene
 $('choose').onclick = async () => {
   if (mode !== 'camera') { file.click(); return; }
   try {
-    stream = await navigator.mediaDevices.getUserMedia({video: true, audio: false});
+    stream = await navigator.mediaDevices.getUserMedia({video: {frameRate: {ideal: 30}}, audio: false});
     video.srcObject = stream; await video.play(); $('empty').style.display = 'none'; canvas.style.display = 'block';
-    drawFrame(video); $('start').disabled = false; $('stop').disabled = false; status('Camera connected');
+    drawFrame(video); startPreview(); $('start').disabled = false; $('stop').disabled = false; status('Camera connected');
   } catch (error) { status('Camera unavailable'); $('result-note').textContent = error.message; }
 };
 function drawFrame(source) {
@@ -67,6 +71,31 @@ function drawFrame(source) {
   const scale = Math.min(1, 1280 / width, 1280 / height);
   canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+}
+function drawBoxes(context, detections, width) {
+  for (const item of detections) {
+    const [x1, y1, x2, y2] = item.box;
+    const color = item.label === 'fire' ? '#ff4630' : '#ffd34e';
+    context.strokeStyle = color; context.lineWidth = Math.max(2, width / 400);
+    context.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    context.font = `bold ${Math.max(14, width / 48)}px sans-serif`;
+    const label = `${item.label} ${Math.round(item.confidence * 100)}%`;
+    const labelWidth = context.measureText(label).width + 10;
+    const left = Math.max(0, Math.min(x1, width - labelWidth)), top = Math.max(0, y1 - 25);
+    context.fillStyle = color; context.fillRect(left, top, labelWidth, 25);
+    context.fillStyle = '#1d1110'; context.fillText(label, left + 5, top + 18);
+  }
+}
+function startPreview() {
+  function render() {
+    if (!stream || mode !== 'camera') { previewFrame = null; return; }
+    if (video.readyState >= 2) {
+      drawFrame(video);
+      if (lastResult && performance.now() - lastResultAt < 2000) drawBoxes(ctx, lastResult.detections, canvas.width);
+    }
+    previewFrame = requestAnimationFrame(render);
+  }
+  if (previewFrame === null) previewFrame = requestAnimationFrame(render);
 }
 async function loadFile() {
   if (!file.files.length) return;
@@ -85,22 +114,29 @@ drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
 drop.addEventListener('drop', event => { event.preventDefault(); drop.classList.remove('dragging'); if (mode !== 'camera' && event.dataTransfer.files.length) { file.files = event.dataTransfer.files; loadFile(); } });
 async function analyze(token) {
   const started = performance.now();
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .85));
+  let source = canvas;
+  if (mode === 'camera') {
+    capture.width = canvas.width; capture.height = canvas.height;
+    captureContext.drawImage(video, 0, 0, capture.width, capture.height);
+    source = capture;
+  }
+  const blob = await new Promise(resolve => source.toBlob(resolve, 'image/jpeg', .85));
+  if (!blob) throw new Error('Unable to capture frame');
   const response = await fetch('/detect', {method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: blob});
   const result = await response.json(); if (!response.ok) throw new Error(result.error);
   if (token !== generation) return;
-  lastResult = result; lastRecorded = false;
+  lastResult = result; lastResultAt = performance.now(); lastRecorded = false;
   $('count').textContent = result.detections.length;
   $('confidence').textContent = result.detections.length ? `${Math.round(Math.max(...result.detections.map(item => item.confidence)) * 100)}%` : '—';
-  $('elapsed').textContent = `${Math.round(performance.now() - started)} ms`;
-  for (const item of result.detections) {
-    const [x1,y1,x2,y2] = item.box, color = item.label === 'fire' ? '#ff7858' : '#88c8ea';
-    ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, canvas.width / 400); ctx.strokeRect(x1,y1,x2-x1,y2-y1);
-    ctx.font = `bold ${Math.max(14, canvas.width / 48)}px sans-serif`;
-    const label = `${item.label} ${Math.round(item.confidence * 100)}%`, width = ctx.measureText(label).width + 10;
-    const left = Math.min(x1, canvas.width - width), top = Math.max(0, y1 - 25);
-    ctx.fillStyle = color; ctx.fillRect(left, top, width, 25); ctx.fillStyle = '#102c24'; ctx.fillText(label, left + 5, top + 18);
+  const finished = performance.now();
+  $('elapsed').textContent = `${Math.round(finished - started)} ms`;
+  if (mode === 'camera') {
+    scanSamples.push(finished);
+    while (scanSamples.length > 1 && finished - scanSamples[0] > 3000) scanSamples.shift();
+    const seconds = (finished - scanSamples[0]) / 1000;
+    $('fps').textContent = seconds > 0 ? `${((scanSamples.length - 1) / seconds).toFixed(1)} fps` : 'Measuring…';
   }
+  if (mode !== 'camera') drawBoxes(ctx, result.detections, canvas.width);
   const labels = new Set(result.detections.map(d => d.label)); history.push(labels); if (history.length > 5) history.shift();
   for (const label of ['fire','smoke']) {
     const items = result.detections.filter(d => d.label === label);
@@ -118,10 +154,10 @@ $('start').onclick = async () => {
   try {
     if (mode === 'video') await video.play();
     do {
-      if (mode !== 'image') { if (video.ended) break; drawFrame(video); }
+      if (mode === 'video') { if (video.ended) break; drawFrame(video); }
       await analyze(token);
       if (mode === 'image' || !running || token !== generation) break;
-      await new Promise(resolve => setTimeout(resolve, 150));
+      if (mode === 'video') await new Promise(resolve => setTimeout(resolve, 150));
     } while (running && token === generation);
     if (token === generation) { recordResult(); running = false; status('Analysis complete'); $('start').disabled = false; $('stop').disabled = mode !== 'camera'; }
   } catch (error) { if (token === generation) { running = false; status('Analysis failed'); $('result-note').textContent = error.message; $('start').disabled = false; } }
