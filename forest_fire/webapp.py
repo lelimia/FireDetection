@@ -28,9 +28,13 @@ def make_handler(detector):
             self.wfile.write(data)
 
         def do_GET(self):
+            if self.path == "/model.onnx":
+                self.respond(200, Path("models/forest-fire.onnx").read_bytes(), "application/octet-stream")
+                return
             files = {"/": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                     "/style.css": ("style.css", "text/css; charset=utf-8")}
+                     "/style.css": ("style.css", "text/css; charset=utf-8"),
+                     "/browser-detector.js": ("browser-detector.js", "text/javascript; charset=utf-8")}
             if self.path not in files:
                 self.respond(404, b"Not found", "text/plain")
                 return

@@ -31,6 +31,10 @@ def server():
 def test_pages_and_error_handling(server):
     assert b'Forest Watch' in urllib.request.urlopen(server).read()
     assert b'getUserMedia' in urllib.request.urlopen(server + '/app.js').read()
+    assert b'postprocess' in urllib.request.urlopen(server + '/browser-detector.js').read()
+    response = urllib.request.urlopen(server + '/model.onnx')
+    assert response.headers['Content-Type'] == 'application/octet-stream'
+    assert len(response.read()) > 1_000_000
     request = urllib.request.Request(server + '/detect', data=b'bad', method='POST')
     with pytest.raises(urllib.error.HTTPError) as error:
         urllib.request.urlopen(request)

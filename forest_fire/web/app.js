@@ -3,8 +3,7 @@ const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
 const file = $('file');
 let mode = 'image', stream = null, url = null, running = false, generation = 0, history = [], image = null;
 let lastResult = null, lastRecorded = false;
-let previewFrame = null, scanSamples = [], lastResultAt = 0;
-const capture = document.createElement('canvas'), captureContext = capture.getContext('2d');
+let previewFrame = null, scanSamples = [], lastResultAt = 0, cameraDetector = null;
 const historyKey = 'forest-watch-history-v1';
 function readHistory() {
   try { const items = JSON.parse(localStorage.getItem(historyKey) || '[]'); return Array.isArray(items) ? items : []; }
@@ -114,16 +113,16 @@ drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
 drop.addEventListener('drop', event => { event.preventDefault(); drop.classList.remove('dragging'); if (mode !== 'camera' && event.dataTransfer.files.length) { file.files = event.dataTransfer.files; loadFile(); } });
 async function analyze(token) {
   const started = performance.now();
-  let source = canvas;
+  let result;
   if (mode === 'camera') {
-    capture.width = canvas.width; capture.height = canvas.height;
-    captureContext.drawImage(video, 0, 0, capture.width, capture.height);
-    source = capture;
+    result = await cameraDetector.predict(video, canvas.width, canvas.height);
+  } else {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .85));
+    if (!blob) throw new Error('Unable to capture frame');
+    const response = await fetch('/detect', {method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: blob});
+    result = await response.json();
+    if (!response.ok) throw new Error(result.error);
   }
-  const blob = await new Promise(resolve => source.toBlob(resolve, 'image/jpeg', .85));
-  if (!blob) throw new Error('Unable to capture frame');
-  const response = await fetch('/detect', {method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: blob});
-  const result = await response.json(); if (!response.ok) throw new Error(result.error);
   if (token !== generation) return;
   lastResult = result; lastResultAt = performance.now(); lastRecorded = false;
   $('count').textContent = result.detections.length;
@@ -152,6 +151,12 @@ async function analyze(token) {
 $('start').onclick = async () => {
   const token = ++generation; running = true; $('start').disabled = true; $('stop').disabled = false; status('Analyzing');
   try {
+    if (mode === 'camera') {
+      status('Loading detection model…');
+      cameraDetector = await BrowserDetector.get();
+      if (token !== generation) return;
+      status(`Analyzing on ${cameraDetector.backend}`);
+    }
     if (mode === 'video') await video.play();
     do {
       if (mode === 'video') { if (video.ended) break; drawFrame(video); }
