@@ -2,6 +2,10 @@
 
 Detect **smoke** and **fire** with bounding boxes on an image, a video, or a live webcam feed. The bundled YOLOv8n model starts from a published D-Fire checkpoint and was fine-tuned with D-Fire and wildfire camera frames. The Colab workflow trains YOLO11s on the full D-Fire dataset.
 
+## Public deployment
+
+The `vercel_app` directory contains the public website and a Python function that runs the ONNX model. In Vercel, set the project root directory to `vercel_app`, then deploy. Images and video frames are sent to the function for detection. A browser requests permission before accessing the camera.
+
 ## Web application
 
 Start the local server from the project directory and open the address shown in the terminal.
