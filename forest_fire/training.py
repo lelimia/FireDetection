@@ -45,6 +45,7 @@ def train_detector(
     patience: int = 15,
     seed: int = 42,
     resume: bool = False,
+    adapt_domain: bool = False,
 ) -> Path:
     data = dataset_config(data)
     run = run.resolve()
@@ -60,6 +61,17 @@ def train_detector(
         if run.exists():
             raise FileExistsError(f"Training run already exists: {run}")
         model = YOLO(weights, task="detect")
+        fine_tuning = {}
+        if adapt_domain:
+            fine_tuning = {
+                "freeze": 10,
+                "optimizer": "AdamW",
+                "lr0": 0.0003,
+                "nbs": 16,
+                "warmup_epochs": 0.5,
+                "mosaic": 0.0,
+                "scale": 0.25,
+            }
         model.train(
             data=str(data),
             device=resolve_device(device),
@@ -79,6 +91,7 @@ def train_detector(
             hsv_s=0.35,
             hsv_v=0.3,
             cache=False,
+            **fine_tuning,
         )
     best = Path(model.trainer.best)
     if not best.is_file():

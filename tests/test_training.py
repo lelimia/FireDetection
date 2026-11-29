@@ -119,7 +119,7 @@ def test_resume_after_checkpoint(tiny_data, tmp_path, monkeypatch):
         with pytest.raises(SimulatedInterruption):
             train_detector(
                 tiny_data, run, weights="yolo11n.yaml", device="cpu",
-                epochs=2, imgsz=64, batch=2, workers=0,
+                epochs=2, imgsz=64, batch=2, workers=0, adapt_domain=True,
             )
 
     result = train_detector(tiny_data, run, device="cpu", resume=True)

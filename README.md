@@ -4,7 +4,7 @@ Detect **smoke** and **fire** with bounding boxes on an image, a video, or a liv
 
 ## Run locally
 
-Use Python 3.12. A virtual environment is already available on the development machine at `.venv`. To install on another machine:
+Use Python 3.12. A virtual environment is already available on the development machine at `.venv`. Use these commands to install on another machine.
 
 ```sh
 python3.12 -m venv .venv
@@ -12,7 +12,7 @@ source .venv/bin/activate
 python -m pip install -e '.[train,test]'
 ```
 
-With the exported checkpoint at `models/forest-fire.onnx`:
+The following commands use the exported checkpoint at `models/forest-fire.onnx`.
 
 ```sh
 forest-fire detect --source photo.jpg --out outputs/photo.jpg
@@ -29,7 +29,7 @@ Video and camera frames display detections immediately. The **Confirmed** label 
 
 Open [Train on Colab](notebooks/train_colab.ipynb) in Google Colab and select a GPU runtime. The notebook uses YOLO11s at 832 px, early stopping, and a persistent run directory in Google Drive. It runs the tests before training and saves the best checkpoint, held-out metrics, plots, and ONNX export. It includes a CPU inference check for the exported graph.
 
-For a local checkout, create the source ZIP that the notebook reads:
+For a local checkout, create the source ZIP that the notebook reads.
 
 ```sh
 git archive --format=zip -o forest-fire-source.zip HEAD
@@ -67,6 +67,38 @@ curl -fL 'https://huggingface.co/datasets/pyronear/pyro-sdis/resolve/v2.0/data/v
 forest-fire prepare-wildfire --parquet data/sources/pyro-sdis-v2-val.parquet --out data/pyro-sdis-val
 forest-fire evaluate --data data/pyro-sdis-val/data.yaml --split val \
   --weights runs/dfire-yolo11s/weights/best.pt --report runs/dfire-yolo11s/wildfire-smoke.json
+```
+
+### Fine-tune with wildfire camera frames
+
+Use an existing two-class detector as a starting point and keep the Pyro-SDIS benchmark
+cameras out of training. The adaptation dataset uses D-Fire's official train and validation
+splits for both classes. The eligible Pyro-SDIS training cameras are divided between
+training and validation before frame sampling. The adaptation run uses a low learning
+rate and freezes the first ten pretrained layers. Use `--device 0` on Colab.
+
+This run starts from a published D-Fire YOLOv8n checkpoint pinned to a specific revision.
+[Checkpoint model card](https://huggingface.co/rabahdev/fire-smoke-yolov8n/tree/13017fe8af477c25f5298d168e2dfede4b000753).
+
+```sh
+python -m pip install -e '.[train,benchmark]'
+mkdir -p data/sources models
+curl -fL 'https://huggingface.co/rabahdev/fire-smoke-yolov8n/resolve/13017fe8af477c25f5298d168e2dfede4b000753/best.pt' \
+  -o models/dfire-yolov8n-source.pt
+
+for shard in 0 1 2; do
+  curl -fL "https://huggingface.co/datasets/pyronear/pyro-sdis/resolve/v2.0/data/train-0000${shard}-of-00003.parquet" \
+    -o "data/sources/pyro-sdis-v2-train-part-${shard}.parquet"
+done
+
+forest-fire prepare --archive ../Smoke-Fire-Detection-YOLO.zip --out data/local \
+  --train-limit 1600 --val-limit 500 --test-limit 1000
+forest-fire prepare-adaptation --dfire data/local \
+  --wildfire-train data/sources/pyro-sdis-v2-train-part-*.parquet \
+  --wildfire-benchmark data/sources/pyro-sdis-v2-val.parquet --out data/adaptation
+forest-fire train --data data/adaptation/data.yaml --run runs/camera-yolov8n \
+  --weights models/dfire-yolov8n-source.pt --adapt-domain --device mps --epochs 3 \
+  --imgsz 512 --batch 8 --workers 0
 ```
 
 ## Tests

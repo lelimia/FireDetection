@@ -39,6 +39,14 @@ def parser_for_cli() -> argparse.ArgumentParser:
     wildfire.add_argument("--parquet", type=Path, required=True)
     wildfire.add_argument("--out", type=Path, required=True)
 
+    adapt = subcommands.add_parser(
+        "prepare-adaptation", help="Mix D-Fire and Pyro-SDIS with camera holdouts"
+    )
+    adapt.add_argument("--dfire", type=Path, required=True)
+    adapt.add_argument("--wildfire-train", type=Path, nargs="+", required=True)
+    adapt.add_argument("--wildfire-benchmark", type=Path, required=True)
+    adapt.add_argument("--out", type=Path, required=True)
+
     train = subcommands.add_parser("train", help="Fine-tune a YOLO11 detector")
     training_options(train)
     train.add_argument("--run", type=Path, required=True)
@@ -47,6 +55,7 @@ def parser_for_cli() -> argparse.ArgumentParser:
     train.add_argument("--patience", type=positive_int, default=15)
     train.add_argument("--seed", type=int, default=42)
     train.add_argument("--resume", action="store_true")
+    train.add_argument("--adapt-domain", action="store_true", help="Freeze the pretrained backbone")
 
     evaluate = subcommands.add_parser("evaluate", help="Measure held-out detection performance")
     training_options(evaluate)
@@ -89,6 +98,12 @@ def main(argv: list[str] | None = None) -> int:
             from forest_fire.wildfire import prepare_wildfire_validation
 
             result = prepare_wildfire_validation(args.parquet, args.out)
+        elif args.command == "prepare-adaptation":
+            from forest_fire.adaptation import prepare_adaptation
+
+            result = prepare_adaptation(
+                args.dfire, args.wildfire_train, args.wildfire_benchmark, args.out,
+            )
         elif args.command == "detect":
             from forest_fire.inference import Detector
             from forest_fire.media import run_media
@@ -122,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
                 if args.command == "train":
                     result = train_detector(
                         args.data, args.run, weights=args.weights, epochs=args.epochs,
-                        patience=args.patience, seed=args.seed, resume=args.resume, **options,
+                        patience=args.patience, seed=args.seed, resume=args.resume,
+                        adapt_domain=args.adapt_domain, **options,
                     )
                 else:
                     result = evaluate_detector(
