@@ -1,6 +1,6 @@
 # Forest Fire Detection
 
-Detect **smoke** and **fire** with bounding boxes on an image, a video, or a live webcam feed. The detector is fine-tuned from an Ultralytics YOLO11 checkpoint. The training workflow prepares D-Fire, selects a checkpoint using the validation split, evaluates it on the held-out test split, and exports it to ONNX.
+Detect **smoke** and **fire** with bounding boxes on an image, a video, or a live webcam feed. The bundled YOLOv8n model starts from a published D-Fire checkpoint and was fine-tuned with D-Fire and wildfire camera frames. The Colab workflow trains YOLO11s on the full D-Fire dataset.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ source .venv/bin/activate
 python -m pip install -e '.[train,test]'
 ```
 
-The following commands use the exported checkpoint at `models/forest-fire.onnx`.
+The following commands use the bundled ONNX checkpoint at `models/forest-fire.onnx`.
 
 ```sh
 forest-fire detect --source photo.jpg --out outputs/photo.jpg
@@ -24,6 +24,25 @@ forest-fire detect --camera 0 --show --out outputs/camera.mp4
 Press **Q** or **Esc** to close a preview. On macOS, allow camera access for the terminal or editor that launches the command. Use `--camera 1` to select a second camera. The video export contains the processed frames and omits audio. Use `--weights /path/to/best.pt` to run a PyTorch checkpoint, or pass a different ONNX path.
 
 Video and camera frames display detections immediately. The **Confirmed** label appears when the same class is detected in at least 3 of the most recent 5 processed frames. The CLI prints box counts and the number of confirmed frames per class. Use `--smoke-conf`, `--fire-conf`, `--hits`, and `--window` to change these thresholds.
+
+## Measured performance
+
+The bundled checkpoint came from a three-epoch fine-tuning run using 640 D-Fire training images
+and 635 wildfire images from 100 cameras. Checkpoint selection used a 416-image validation set.
+The 88 cameras in the Pyro-SDIS benchmark were excluded from both fine-tuning and validation.
+
+| Benchmark | Images | mAP50 | mAP50–95 |
+| --- | ---: | ---: | ---: |
+| D-Fire official test at 640 px | 4,306 | 0.731 | 0.399 |
+| Pyro-SDIS smoke at 640 px | 1,129 | 0.282 | 0.099 |
+
+On Pyro-SDIS, fine-tuning increased smoke mAP50 from 0.146 to 0.282 at 640 px.
+D-Fire test mAP50 was 0.783 for smoke and 0.679 for fire. An exploratory run at 960 px
+raised Pyro-SDIS smoke mAP50 to 0.345. The bundled ONNX graph uses 640 px. Use the local
+PyTorch checkpoint with `--weights models/forest-fire.pt --imgsz 960` for the larger input.
+[Per-class metrics, training details, and model checksum](reports/benchmarks.json).
+
+The bundled weights inherit the upstream AGPL-3.0 license. [Source checkpoint](https://huggingface.co/rabahdev/fire-smoke-yolov8n/tree/13017fe8af477c25f5298d168e2dfede4b000753).
 
 ## Train on Colab Pro
 

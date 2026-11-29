@@ -47,16 +47,17 @@ def annotate(
             caption, cv2.FONT_HERSHEY_SIMPLEX, scale, 1
         )
         text_bottom = max(top, text_height + baseline + 3)
+        text_left = min(left, max(0, width - text_width - 4))
         cv2.rectangle(canvas, (left, top), (right, bottom), color, 2)
         cv2.rectangle(
             canvas,
-            (left, text_bottom - text_height - baseline - 3),
-            (min(width - 1, left + text_width + 4), text_bottom),
+            (text_left, text_bottom - text_height - baseline - 3),
+            (min(width - 1, text_left + text_width + 4), text_bottom),
             color,
             -1,
         )
         cv2.putText(
-            canvas, caption, (left + 2, text_bottom - baseline), cv2.FONT_HERSHEY_SIMPLEX,
+            canvas, caption, (text_left + 2, text_bottom - baseline), cv2.FONT_HERSHEY_SIMPLEX,
             scale, (255, 255, 255), 1, cv2.LINE_AA,
         )
     if confirmed:

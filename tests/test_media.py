@@ -111,3 +111,17 @@ def test_corrupt_input_leaves_no_output(tmp_path):
     with pytest.raises(ValueError, match="decode"):
         run_media(source, ExampleDetector(), output=output)
     assert not output.exists()
+
+
+def test_annotation_keeps_caption_inside_right_edge(monkeypatch):
+    positions = []
+
+    def observe(frame, caption, origin, *args):
+        positions.append(origin)
+
+    monkeypatch.setattr(cv2, "putText", observe)
+    frame = np.zeros((64, 64, 3), dtype=np.uint8)
+    annotate(frame, [Detection("fire", .9, (60, 20, 63, 40))], ())
+    (width, _), _ = cv2.getTextSize("fire 90%", cv2.FONT_HERSHEY_SIMPLEX, .4, 1)
+    assert len(positions) == 1
+    assert positions[0][0] + width < frame.shape[1]

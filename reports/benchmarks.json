@@ -1,0 +1,212 @@
+{
+  "model": {
+    "architecture": "YOLOv8n",
+    "classes": [
+      "smoke",
+      "fire"
+    ],
+    "weights_license": "AGPL-3.0",
+    "source_checkpoint": {
+      "model": "rabahdev/fire-smoke-yolov8n",
+      "revision": "13017fe8af477c25f5298d168e2dfede4b000753",
+      "sha256": "b91633799ceb052c814b4f8b77a37efc9a40f002d528df97d74463585fa4f28f"
+    },
+    "export": {
+      "path": "models/forest-fire.onnx",
+      "sha256": "c6c77bfeb87e2beba8a00b7cbf9d68a03d1f1958ec535b0a7ebec2f6163620b0",
+      "opset": 17,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ]
+    },
+    "pytorch_sha256": "14702be0e7b1fd0079dd06b556e867b081cea71e0359f86294d15e9bc84fd96f"
+  },
+  "fine_tuning": {
+    "image_size": 512,
+    "batch_size": 8,
+    "device": "Apple M2 (MPS)",
+    "software": {
+      "ultralytics": "8.4.55",
+      "torch": "2.15.0",
+      "python": "3.12.16"
+    },
+    "epochs": 3,
+    "selected_epoch": 3,
+    "selection_metric": "mixed validation mAP50-95",
+    "mixed_validation": {
+      "map50": 0.61455,
+      "map50_95": 0.33486
+    },
+    "dataset": {
+      "seed": 42,
+      "dfire": "local",
+      "wildfire_shards": [
+        "pyro-sdis-v2-train-part-0.parquet",
+        "pyro-sdis-v2-train-part-1.parquet",
+        "pyro-sdis-v2-train-part-2.parquet"
+      ],
+      "wildfire_benchmark_cameras_excluded": 88,
+      "splits": {
+        "train": {
+          "dfire_images": 640,
+          "wildfire_images": 635,
+          "wildfire_background": 178,
+          "wildfire_cameras": 100
+        },
+        "val": {
+          "dfire_images": 256,
+          "wildfire_images": 160,
+          "wildfire_background": 36,
+          "wildfire_cameras": 24
+        }
+      }
+    },
+    "dfire_archive_sha256": "65d81b602991261b47ddc71281e99108362a30336a448e1f8d21352c825c6d83",
+    "pyro_sdis_version": "v2.0"
+  },
+  "benchmarks": {
+    "metric_backend": "PyTorch via Ultralytics",
+    "dfire": {
+      "weights": "models/forest-fire.pt",
+      "dataset": "D-Fire official test",
+      "split": "test",
+      "image_size": 640,
+      "images": 4306,
+      "overall": {
+        "precision": 0.7424181148932313,
+        "recall": 0.6758881068245082,
+        "map50": 0.7308793879788782,
+        "map50_95": 0.39934047577491427
+      },
+      "classes": {
+        "smoke": {
+          "precision": 0.8034277808987487,
+          "recall": 0.7291215923842492,
+          "map50": 0.7827266968221053,
+          "map50_95": 0.4569626429702499,
+          "instances": 2311
+        },
+        "fire": {
+          "precision": 0.6814084488877139,
+          "recall": 0.6226546212647672,
+          "map50": 0.6790320791356512,
+          "map50_95": 0.3417183085795787,
+          "instances": 2878
+        }
+      },
+      "speed_ms_per_image": {
+        "preprocess": 0.2005910345868647,
+        "inference": 2.2574147898243666,
+        "loss": 7.301858063208444e-05,
+        "postprocess": 8.579140859722544
+      }
+    },
+    "pyro_sdis_after_adaptation": {
+      "weights": "models/forest-fire.pt",
+      "dataset": "Pyro-SDIS v2.0 val",
+      "split": "val",
+      "image_size": 640,
+      "images": 1129,
+      "overall": {
+        "precision": 0.4760977640039244,
+        "recall": 0.3111919927206551,
+        "map50": 0.2822585549935437,
+        "map50_95": 0.09918651130484678
+      },
+      "classes": {
+        "smoke": {
+          "precision": 0.4760977640039244,
+          "recall": 0.3111919927206551,
+          "map50": 0.2822585549935437,
+          "map50_95": 0.09918651130484678,
+          "instances": 1099
+        }
+      },
+      "speed_ms_per_image": {
+        "preprocess": 0.174029708567836,
+        "inference": 1.157119357826966,
+        "loss": 7.377592881809857e-05,
+        "postprocess": 7.5824519840808025
+      }
+    },
+    "pyro_sdis_before_adaptation": {
+      "weights": "models/dfire-yolov8n-source.pt",
+      "dataset": "Pyro-SDIS v2.0 val",
+      "split": "val",
+      "image_size": 640,
+      "images": 1129,
+      "overall": {
+        "precision": 0.3209551885435555,
+        "recall": 0.22747952684258416,
+        "map50": 0.146318278236091,
+        "map50_95": 0.03887335050668629
+      },
+      "classes": {
+        "smoke": {
+          "precision": 0.3209551885435555,
+          "recall": 0.22747952684258416,
+          "map50": 0.146318278236091,
+          "map50_95": 0.03887335050668629,
+          "instances": 1099
+        }
+      },
+      "speed_ms_per_image": {
+        "preprocess": 0.17604295840926973,
+        "inference": 1.1683825704389135,
+        "loss": 7.093000469895936e-05,
+        "postprocess": 7.994396884861114
+      }
+    },
+    "pyro_sdis_960_exploratory": {
+      "weights": "models/forest-fire.pt",
+      "dataset": "Pyro-SDIS v2.0 val",
+      "split": "val",
+      "image_size": 960,
+      "images": 1129,
+      "overall": {
+        "precision": 0.5040061565375955,
+        "recall": 0.3794358507734304,
+        "map50": 0.3447934251094432,
+        "map50_95": 0.13473160850388122
+      },
+      "classes": {
+        "smoke": {
+          "precision": 0.5040061565375955,
+          "recall": 0.3794358507734304,
+          "map50": 0.3447934251094432,
+          "map50_95": 0.13473160850388122,
+          "instances": 1099
+        }
+      },
+      "speed_ms_per_image": {
+        "preprocess": 0.4158599859218429,
+        "inference": 2.468518709452069,
+        "loss": 0.00016725868249825137,
+        "postprocess": 16.634530672270735
+      }
+    }
+  },
+  "initial_yolo11n_experiment": {
+    "initialization": "COCO-pretrained yolo11n.pt",
+    "epochs": 8,
+    "training_images": 1600,
+    "validation_images": 500,
+    "image_size": 416,
+    "validation_map50": 0.45182,
+    "validation_map50_95": 0.21521
+  },
+  "verification": {
+    "tests_passed": 38,
+    "source_line_coverage_pct": 94,
+    "image": "D-Fire test image WEB10766 showed matched fire and smoke boxes",
+    "export_parity": "Matching class, box IoU >= 0.9, and confidence difference <= 0.01",
+    "video": {
+      "frames": 81,
+      "smoke_confirmed_frames": 32
+    },
+    "live_webcam_frames": 3
+  }
+}

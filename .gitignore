@@ -13,4 +13,5 @@ runs/
 outputs/
 *.pt
 *.onnx
+!models/forest-fire.onnx
 *.zip
