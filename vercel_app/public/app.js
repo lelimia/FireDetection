@@ -2,27 +2,58 @@ const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
 const file = $('file');
 let mode = 'image', stream = null, url = null, running = false, generation = 0, history = [], image = null;
+let lastResult = null, lastRecorded = false;
+const historyKey = 'forest-watch-history-v1';
+function readHistory() {
+  try { const items = JSON.parse(localStorage.getItem(historyKey) || '[]'); return Array.isArray(items) ? items : []; }
+  catch { return []; }
+}
+function renderHistory() {
+  const body = $('history-body'); body.replaceChildren();
+  const records = readHistory();
+  if (!records.length) { const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan = 4; cell.className = 'empty-history'; cell.textContent = 'No detections yet.'; return; }
+  for (const record of records.slice(0, 20)) {
+    const row = body.insertRow();
+    row.insertCell().textContent = record.source;
+    const badge = document.createElement('span'); badge.className = `badge${record.result === 'No detection' ? ' clear' : ''}`; badge.textContent = record.result; row.insertCell().append(badge);
+    row.insertCell().textContent = record.confidence === null ? '—' : `${Math.round(record.confidence * 100)}%`;
+    row.insertCell().textContent = new Date(record.time).toLocaleString();
+  }
+}
+function recordResult() {
+  if (!lastResult || lastRecorded) return;
+  const items = lastResult.detections;
+  const labels = [...new Set(items.map(item => item.label))];
+  const records = readHistory();
+  records.unshift({source: mode === 'camera' ? 'Live Camera' : mode === 'video' ? 'Video' : 'Image', result: labels.length ? labels.map(label => label[0].toUpperCase() + label.slice(1)).join(' + ') + ' detected' : 'No detection', confidence: items.length ? Math.max(...items.map(item => item.confidence)) : null, time: Date.now()});
+  try { localStorage.setItem(historyKey, JSON.stringify(records.slice(0, 20))); } catch {}
+  lastRecorded = true; renderHistory();
+}
+$('clear-history').onclick = () => { try { localStorage.removeItem(historyKey); } catch {} renderHistory(); };
+renderHistory();
 function status(message) { $('status').textContent = message; }
 function reset() {
-  generation++; running = false; video.pause();
+  recordResult(); generation++; running = false; video.pause();
   if (stream) stream.getTracks().forEach(track => track.stop());
-  stream = null; if (url) URL.revokeObjectURL(url); url = null;
+  lastResult = null; lastRecorded = false; stream = null; if (url) URL.revokeObjectURL(url); url = null;
   video.removeAttribute('src'); video.srcObject = null; image = null; history = [];
   file.value = ''; $('empty').style.display = ''; canvas.style.display = 'none';
   $('start').disabled = true; $('stop').disabled = true; $('download').disabled = true;
-  $('fire').textContent = $('smoke').textContent = '—'; $('live').textContent = 'WAITING';
+  $('fire').textContent = $('smoke').textContent = '—'; $('live').textContent = 'WAITING FOR INPUT'; $('live').className = 'result-banner'; $('count').textContent = $('confidence').textContent = $('elapsed').textContent = '—';
   $('result-note').textContent = 'Results will appear here after analysis.'; status('Ready');
 }
 function setMode(next) {
   reset(); mode = next;
   document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
-  $('empty-title').textContent = mode === 'camera' ? 'Connect your camera' : `Choose ${mode === 'image' ? 'an image' : 'a video'} to analyze`;
+  $('empty-title').textContent = mode === 'camera' ? 'Connect Camera' : mode === 'image' ? 'Upload Image' : 'Upload Video';
   $('empty-text').textContent = mode === 'camera' ? 'Your browser will ask for camera access' : mode === 'image' ? 'JPG, PNG, or WEBP' : 'Choose a video from your device';
-  $('choose').textContent = mode === 'camera' ? 'Start camera' : `Choose ${mode}`;
-  $('start').textContent = mode === 'image' ? 'Analyze image' : 'Start analysis';
+  $('choose').textContent = mode === 'camera' ? 'Start Camera' : 'Choose File';
+  $('formats').textContent = mode === 'camera' ? 'Camera access required' : mode === 'image' ? 'Supported: JPG, PNG, WEBP' : 'Supported: browser-compatible video';
+  $('start').textContent = '▶   Run Detection';
   file.accept = mode === 'image' ? 'image/*' : 'video/*';
 }
 document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
+document.querySelectorAll('[data-nav]').forEach(button => button.addEventListener('click', () => { setMode(button.dataset.nav); document.querySelector('#home').scrollIntoView(); }));
 $('choose').onclick = async () => {
   if (mode !== 'camera') { file.click(); return; }
   try {
@@ -37,7 +68,7 @@ function drawFrame(source) {
   canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
 }
-file.onchange = async () => {
+async function loadFile() {
   if (!file.files.length) return;
   const selected = file.files[0];
   if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(selected);
@@ -46,12 +77,22 @@ file.onchange = async () => {
     else { video.src = url; await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject; }); drawFrame(video); }
     $('empty').style.display = 'none'; canvas.style.display = 'block'; $('start').disabled = false; status('Media ready');
   } catch { status('Cannot open media'); }
-};
+}
+file.onchange = loadFile;
+const drop = $('drop');
+drop.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('dragging'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
+drop.addEventListener('drop', event => { event.preventDefault(); drop.classList.remove('dragging'); if (mode !== 'camera' && event.dataTransfer.files.length) { file.files = event.dataTransfer.files; loadFile(); } });
 async function analyze(token) {
+  const started = performance.now();
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .85));
   const response = await fetch('/detect', {method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: blob});
   const result = await response.json(); if (!response.ok) throw new Error(result.error);
   if (token !== generation) return;
+  lastResult = result; lastRecorded = false;
+  $('count').textContent = result.detections.length;
+  $('confidence').textContent = result.detections.length ? `${Math.round(Math.max(...result.detections.map(item => item.confidence)) * 100)}%` : '—';
+  $('elapsed').textContent = `${Math.round(performance.now() - started)} ms`;
   for (const item of result.detections) {
     const [x1,y1,x2,y2] = item.box, color = item.label === 'fire' ? '#ff7858' : '#88c8ea';
     ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, canvas.width / 400); ctx.strokeRect(x1,y1,x2-x1,y2-y1);
@@ -66,7 +107,9 @@ async function analyze(token) {
     $(label).textContent = items.length ? `${Math.round(Math.max(...items.map(d => d.confidence)) * 100)}%` : 'Not detected';
   }
   const confirmed = ['fire','smoke'].filter(label => history.filter(frame => frame.has(label)).length >= 3);
-  $('live').textContent = mode === 'image' ? 'ANALYZED' : confirmed.length ? 'CONFIRMED' : 'MONITORING';
+  const detected = mode === 'image' ? [...labels] : confirmed;
+  $('live').textContent = detected.length ? `${detected.join(' + ').toUpperCase()} DETECTED` : mode === 'image' ? 'NO DETECTION' : 'MONITORING';
+  $('live').className = `result-banner ${detected.length ? 'alert' : mode === 'image' ? 'clear' : ''}`;
   $('result-note').textContent = mode === 'image' ? `${result.detections.length} detection(s) in this image.` : confirmed.length ? `Confirmed: ${confirmed.join(', ')}.` : 'No class confirmed in the recent frames.';
   $('download').disabled = false;
 }
@@ -80,7 +123,7 @@ $('start').onclick = async () => {
       if (mode === 'image' || !running || token !== generation) break;
       await new Promise(resolve => setTimeout(resolve, 150));
     } while (running && token === generation);
-    if (token === generation) { running = false; status('Analysis complete'); $('start').disabled = false; $('stop').disabled = mode !== 'camera'; }
+    if (token === generation) { recordResult(); running = false; status('Analysis complete'); $('start').disabled = false; $('stop').disabled = mode !== 'camera'; }
   } catch (error) { if (token === generation) { running = false; status('Analysis failed'); $('result-note').textContent = error.message; $('start').disabled = false; } }
 };
 $('stop').onclick = () => { reset(); };
