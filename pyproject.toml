@@ -22,6 +22,7 @@ test = ["pytest>=8,<10", "pytest-cov>=6,<8", "ruff>=0.11,<1", "nbformat>=5,<6", 
 
 [project.scripts]
 forest-fire = "forest_fire.cli:main"
+forest-fire-web = "forest_fire.webapp:main"
 
 [tool.setuptools.packages.find]
 include = ["forest_fire*"]
@@ -36,3 +37,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.setuptools.package-data]
+forest_fire = ["web/*.html", "web/*.css", "web/*.js"]

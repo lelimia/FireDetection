@@ -2,6 +2,17 @@
 
 Detect **smoke** and **fire** with bounding boxes on an image, a video, or a live webcam feed. The bundled YOLOv8n model starts from a published D-Fire checkpoint and was fine-tuned with D-Fire and wildfire camera frames. The Colab workflow trains YOLO11s on the full D-Fire dataset.
 
+## Web application
+
+Start the local server from the project directory and open the address shown in the terminal.
+
+```sh
+source .venv/bin/activate
+forest-fire-web
+```
+
+Choose an image, video, or live camera in the browser. The video and camera controls analyze frames sequentially and show confirmed detections after three hits in five frames. The server uses the bundled ONNX model and runs on your computer. Press Ctrl+C to stop it.
+
 ## Run locally
 
 Use Python 3.12. A virtual environment is already available on the development machine at `.venv`. Use these commands to install on another machine.
