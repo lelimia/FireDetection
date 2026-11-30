@@ -59,7 +59,7 @@ function reset() {
   lastResult = null; activeSession = null; savedSummary = null; stream = null; if (url) URL.revokeObjectURL(url); url = null;
   video.removeAttribute('src'); video.srcObject = null; image = null; history = [];
   file.value = ''; $('empty').style.display = ''; canvas.style.display = 'none';
-  $('start').disabled = true; $('stop').disabled = true; $('download').disabled = true;
+  $('start').disabled = true; $('stop').disabled = false; $('stop-camera').hidden = true; $('choose').disabled = false; $('download').disabled = true;
   $('fire').textContent = $('smoke').textContent = '—'; $('live').textContent = 'WAITING FOR INPUT'; $('live').className = 'result-banner'; $('count').textContent = $('confidence').textContent = $('elapsed').textContent = '—';
   $('result-note').textContent = 'Results will appear here after analysis.'; status('Ready');
 }
@@ -77,12 +77,35 @@ document.querySelectorAll('.tab').forEach(button => button.addEventListener('cli
 document.querySelectorAll('[data-nav]').forEach(button => button.addEventListener('click', () => { setMode(button.dataset.nav); document.querySelector('#home').scrollIntoView(); }));
 $('choose').onclick = async () => {
   if (mode !== 'camera') { file.click(); return; }
+  if (stream || $('choose').disabled) return;
+  const token = generation;
+  $('choose').disabled = true;
+  $('stop-camera').hidden = false;
+  status('Connecting camera…');
+  let requestedStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {frameRate: {ideal: 30}}, audio: false});
-    video.srcObject = stream; await video.play(); $('empty').style.display = 'none'; canvas.style.display = 'block';
-    drawFrame(video); startPreview(); $('start').disabled = false; $('stop').disabled = false; status('Camera connected');
-  } catch (error) { status('Camera unavailable'); $('result-note').textContent = error.message; }
+    requestedStream = await navigator.mediaDevices.getUserMedia({video: {frameRate: {ideal: 30}}, audio: false});
+    if (token !== generation || mode !== 'camera') {
+      requestedStream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = requestedStream;
+    video.srcObject = stream;
+    await video.play();
+    if (token !== generation || stream !== requestedStream) return;
+    $('empty').style.display = 'none'; canvas.style.display = 'block';
+    drawFrame(video); startPreview(); $('start').disabled = false; status('Camera connected');
+  } catch (error) {
+    if (requestedStream) requestedStream.getTracks().forEach(track => track.stop());
+    if (token !== generation) return;
+    stream = null;
+    video.srcObject = null;
+    $('choose').disabled = false;
+    $('stop-camera').hidden = true;
+    status('Camera unavailable'); $('result-note').textContent = error.message;
+  }
 };
+
 function drawFrame(source) {
   const width = source.videoWidth || source.naturalWidth, height = source.videoHeight || source.naturalHeight;
   const scale = Math.min(1, 1280 / width, 1280 / height);
@@ -203,5 +226,6 @@ $('start').onclick = async () => {
     if (token === generation) { recordResult(); running = false; status('Analysis complete'); $('start').disabled = false; $('stop').disabled = mode !== 'camera'; }
   } catch (error) { if (token === generation) { running = false; status('Analysis failed'); $('result-note').textContent = error.message; $('start').disabled = false; } }
 };
+$('stop-camera').onclick = () => { reset(); status('Camera stopped'); };
 $('stop').onclick = () => { reset(); };
 $('download').onclick = () => { const link = document.createElement('a'); link.download = 'forest-watch.png'; link.href = canvas.toDataURL('image/png'); link.click(); };
